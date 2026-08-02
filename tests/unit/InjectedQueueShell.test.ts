@@ -80,7 +80,12 @@ describe('InjectedQueueShell', () => {
 
     const rows = document.querySelectorAll<HTMLElement>('.chapshuffle-item');
     rows[1].click();
-    (document.querySelectorAll('.chapshuffle-nav-btn')[1] as HTMLButtonElement).click();
+    // Select by intent, not by position among .chapshuffle-nav-btn: that class
+    // is shared with the header's search control, so index-based selection
+    // silently retargets whenever a button is added anywhere in the panel.
+    (
+      document.querySelector('.chapshuffle-nav-btn[title="Next chapter"]') as HTMLButtonElement
+    ).click();
     (document.getElementById('chapshuffle-loop') as HTMLButtonElement).click();
 
     expect(onAction).toHaveBeenNthCalledWith(1, { type: 'seek', index: 1 });

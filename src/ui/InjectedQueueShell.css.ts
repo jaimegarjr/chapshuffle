@@ -78,7 +78,7 @@ export const CHAPSHUFFLE_CSS = `
     align-items: center;
     justify-content: center;
     min-height: var(--chapshuffle-header-height);
-    padding: 10px 14px;
+    padding: 10px 6px 10px 14px;
     border-bottom: 1px solid rgba(255,255,255,0.1);
     gap: 8px;
     position: sticky;
@@ -95,8 +95,59 @@ export const CHAPSHUFFLE_CSS = `
     text-transform: uppercase;
     opacity: 0.55;
     flex: 1;
-    text-align: center;
+    text-align: left;
   }
+  .chapshuffle-search-icon {
+    display: flex;
+    flex: 0 0 auto;
+    opacity: 0.45;
+  }
+  #chapshuffle-search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    letter-spacing: 0.01em;
+    padding: 0;
+  }
+  #chapshuffle-search-input::placeholder {
+    color: rgba(255,255,255,0.35);
+  }
+  #chapshuffle-search-status {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    opacity: 0.45;
+  }
+  /* The header doubles as the search field, so it loses its centred title
+     layout while searching and gains a focus ring on the whole bar. */
+  #chapshuffle-queue-header[data-searching="true"] {
+    justify-content: flex-start;
+    gap: 8px;
+    padding-left: 12px;
+    padding-right: 6px;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.1), inset 0 0 0 1px rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.04);
+  }
+  #chapshuffle-search-open, #chapshuffle-search-close {
+    flex: 0 0 auto;
+    height: 26px;
+    min-width: 26px;
+    padding: 0 4px;
+  }
+  #chapshuffle-search-empty {
+    padding: 16px 14px;
+    font-size: 12px;
+    text-align: center;
+    opacity: 0.5;
+  }
+  .chapshuffle-item.chapshuffle-nodrag { cursor: pointer; }
+  .chapshuffle-item.chapshuffle-nodrag .chapshuffle-drag-handle { opacity: 0.25; }
   #chapshuffle-list {
     flex: 1 1 auto;
     min-height: 0;

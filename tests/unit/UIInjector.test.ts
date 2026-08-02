@@ -99,6 +99,33 @@ function addChapterItems(_doc: Document, count: number): void {
   }));
 }
 
+// Same relay, but with caller-chosen titles so search tests can match on text.
+function addNamedChapters(titles: string[]): void {
+  mockPageChapters = titles.map((title, i) => ({ title, startSeconds: i * 60 }));
+}
+
+function searchInput(): HTMLInputElement {
+  return document.getElementById('chapshuffle-search-input') as HTMLInputElement;
+}
+
+// Search is revealed from the header icon; the field is not mounted until then.
+async function openSearch(): Promise<void> {
+  (document.getElementById('chapshuffle-search-open') as HTMLButtonElement).click();
+  // Preact defers effects, and revealing the field autofocuses it in one.
+  await flushAll();
+}
+
+async function typeSearch(value: string): Promise<void> {
+  const input = searchInput();
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await Promise.resolve();
+}
+
+function visibleTitles(): (string | null)[] {
+  return Array.from(document.querySelectorAll('.chapshuffle-title')).map((el) => el.textContent);
+}
+
 function addPlayerControls(doc: Document): Element {
   const el = doc.createElement('div');
   el.className = 'ytp-right-controls';
@@ -552,6 +579,278 @@ describe('UIInjector — exclusion editing mode', () => {
     expect(queueTitles).not.toContain('Chapter 1');
     expect(queueTitles).toContain('Chapter 5');
 
+    injector.destroy();
+  });
+});
+
+describe('UIInjector — chapter search', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const MIX = ['Intro', 'Loop (full mix)', 'Track One', 'Looped outro', 'Track Two'];
+
+  test('search is hidden behind a header button until it is opened', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    expect(document.getElementById('chapshuffle-search-input')).toBeNull();
+    expect(document.getElementById('chapshuffle-queue-title')?.textContent).toBe('Shuffle Queue');
+    expect(document.getElementById('chapshuffle-search-open')).not.toBeNull();
+
+    await openSearch();
+
+    // The header itself becomes the field, so the title yields rather than a
+    // new row appearing above the list.
+    expect(document.getElementById('chapshuffle-search-input')).not.toBeNull();
+    expect(document.getElementById('chapshuffle-queue-title')).toBeNull();
+    expect(document.getElementById('chapshuffle-queue-header')?.dataset.searching).toBe('true');
+    // Compare ids, not nodes: a failed node comparison makes jest deep-serialize
+    // the DOM and overflow the stack instead of printing a usable diff.
+    expect(document.activeElement?.id).toBe('chapshuffle-search-input');
+
+    randomSpy.mockRestore();
+    injector.destroy();
+  });
+
+  test('Escape closes search and restores the full queue', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    await openSearch();
+    await typeSearch('track');
+    expect(document.querySelectorAll('.chapshuffle-item')).toHaveLength(2);
+
+    searchInput().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    );
+    await Promise.resolve();
+
+    expect(document.getElementById('chapshuffle-search-input')).toBeNull();
+    expect(document.querySelectorAll('.chapshuffle-item')).toHaveLength(5);
+
+    randomSpy.mockRestore();
+    injector.destroy();
+  });
+
+  test('filters the queue by title and reports how many are shown', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    expect(visibleTitles()).toHaveLength(5);
+
+    await openSearch();
+
+    await typeSearch('loop');
+
+    expect(visibleTitles().sort()).toEqual(['Loop (full mix)', 'Looped outro']);
+    expect(document.getElementById('chapshuffle-search-status')?.textContent).toBe('2/5');
+
+    randomSpy.mockRestore();
+    injector.destroy();
+  });
+
+  test('matching is case-insensitive and ignores surrounding whitespace', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    await openSearch();
+
+    await typeSearch('  TRACK  ');
+
+    expect(visibleTitles().sort()).toEqual(['Track One', 'Track Two']);
+
+    randomSpy.mockRestore();
+    injector.destroy();
+  });
+
+  // Regression guard: rows are addressed by their position in the queue, so a
+  // filtered row must seek to its real chapter, not to the queue slot that
+  // happens to share its filtered position.
+  test('clicking a filtered row seeks to that chapter, not to its filtered position', async () => {
+    window.history.replaceState(null, '', '/watch?v=search-seek');
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    const video = addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    const firstQueuedTitle = visibleTitles()[0];
+    await openSearch();
+    await typeSearch('outro');
+
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.chapshuffle-item'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].querySelector('.chapshuffle-title')?.textContent).toBe('Looped outro');
+    // The match must not already be sitting at queue position 0, or the test
+    // would pass even with the filtered index bug.
+    expect(firstQueuedTitle).not.toBe('Looped outro');
+
+    rows[0].click();
+    await Promise.resolve();
+
+    // 'Looped outro' is the 4th chapter published, so it starts at 3 * 60.
+    expect(video.currentTime).toBe(180);
+
+    randomSpy.mockRestore();
+    injector.destroy();
+  });
+
+  test('rows are not draggable while a search is active', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    expect(
+      document.querySelector<HTMLElement>('.chapshuffle-item')?.getAttribute('draggable')
+    ).toBe('true');
+
+    await openSearch();
+
+    await typeSearch('track');
+
+    for (const row of Array.from(document.querySelectorAll<HTMLElement>('.chapshuffle-item'))) {
+      expect(row.getAttribute('draggable')).toBe('false');
+    }
+
+    randomSpy.mockRestore();
+    injector.destroy();
+  });
+
+  test('shows an empty-state message when nothing matches and clears back to the full queue', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    await openSearch();
+
+    await typeSearch('zzz');
+
+    expect(document.querySelectorAll('.chapshuffle-item')).toHaveLength(0);
+    expect(document.getElementById('chapshuffle-search-empty')?.textContent).toContain('zzz');
+    expect(document.getElementById('chapshuffle-search-status')?.textContent).toBe('0/5');
+
+    (document.getElementById('chapshuffle-search-close') as HTMLButtonElement).click();
+    await Promise.resolve();
+
+    // Closing dismisses the field and restores the titled header.
+    expect(document.getElementById('chapshuffle-search-input')).toBeNull();
+    expect(document.getElementById('chapshuffle-queue-title')?.textContent).toBe('Shuffle Queue');
+    expect(document.querySelectorAll('.chapshuffle-item')).toHaveLength(5);
+    expect(document.getElementById('chapshuffle-search-status')).toBeNull();
+
+    randomSpy.mockRestore();
+    injector.destroy();
+  });
+
+  test('search also filters the exclusion editor and excludes the matched chapter', async () => {
+    window.history.replaceState(null, '', '/watch?v=search-exclude');
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    (document.getElementById('chapshuffle-edit-exclusions') as HTMLButtonElement).click();
+    await Promise.resolve();
+
+    await openSearch();
+
+    await typeSearch('loop (full');
+
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.chapshuffle-item'));
+    expect(rows).toHaveLength(1);
+    rows[0].click();
+    await Promise.resolve();
+
+    (document.getElementById('chapshuffle-exclusion-done') as HTMLButtonElement).click();
+    await Promise.resolve();
+
+    // Applying exclusions drops the search so the captain is not returned to a
+    // queue filtered by the term they just excluded.
+    expect(document.getElementById('chapshuffle-search-status')).toBeNull();
+    expect(visibleTitles()).not.toContain('Loop (full mix)');
+    expect(visibleTitles()).toHaveLength(4);
+
+    randomSpy.mockRestore();
+    injector.destroy();
+  });
+
+  test('the search term carries over when opening the exclusion editor', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    await openSearch();
+
+    await typeSearch('track');
+    (document.getElementById('chapshuffle-edit-exclusions') as HTMLButtonElement).click();
+    await Promise.resolve();
+
+    expect(searchInput().value).toBe('track');
+    expect(visibleTitles()).toEqual(['Track One', 'Track Two']);
+
+    randomSpy.mockRestore();
+    injector.destroy();
+  });
+
+  test('keystrokes in the search field do not reach YouTube page shortcuts', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    addPlayerControls(document);
+    addNamedChapters(MIX);
+    addVideoElement(document);
+    const injector = new UIInjector(document);
+    await injector.init();
+    await flushAll();
+
+    await openSearch();
+    const pageListener = jest.fn();
+    document.addEventListener('keydown', pageListener);
+
+    searchInput().dispatchEvent(
+      new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+    );
+    await Promise.resolve();
+
+    expect(pageListener).not.toHaveBeenCalled();
+
+    document.removeEventListener('keydown', pageListener);
+    randomSpy.mockRestore();
     injector.destroy();
   });
 });

@@ -1,7 +1,8 @@
-// Runs in the page's MAIN world so it can read `window.ytInitialData` — page
-// globals are invisible to the isolated content script. YouTube no longer fills
-// the chapters panel until it is opened, so this blob is the only reliable
-// source of chapter titles and times. We relay it out via window.postMessage.
+// Runs in the page's MAIN world so it can read YouTube's own page data — page
+// globals and component state are invisible to the isolated content script.
+// YouTube no longer fills the chapters panel until it is opened, so these blobs
+// are the only reliable source of chapter titles and times. We relay them out
+// via window.postMessage.
 
 const SOURCE = 'chapshuffle';
 
@@ -14,22 +15,22 @@ interface RelayChapter {
 type Unknown = Record<string, unknown> | undefined;
 const get = (obj: Unknown, key: string): Unknown => obj?.[key] as Unknown;
 
-function readChapters(): RelayChapter[] | null {
-  const data = (window as unknown as { ytInitialData?: Unknown }).ytInitialData;
-  if (!data) return null;
+function videoIdOf(data: Unknown): unknown {
+  return get(get(data, 'currentVideoEndpoint'), 'watchEndpoint')?.['videoId'];
+}
 
-  // Guard against stale data after SPA navigation: only trust chapters that
-  // belong to the video currently in the address bar.
-  const dataVideoId = get(get(data, 'currentVideoEndpoint'), 'watchEndpoint')?.['videoId'];
-  const currentVideoId = new URLSearchParams(window.location.search).get('v');
-  if (
-    typeof dataVideoId === 'string' &&
-    currentVideoId !== null &&
-    dataVideoId !== currentVideoId
-  ) {
-    return null;
-  }
+// Candidate chapter blobs, most-current first. `ytd-watch-flexy.data` is the
+// component YouTube re-renders on SPA navigation, so it tracks the video on
+// screen. `window.ytInitialData` is only refreshed by a full document load and
+// keeps pointing at the previously loaded video after an in-page navigation,
+// which is what made the button silently stop appearing.
+function chapterSources(): Unknown[] {
+  const flexy = document.querySelector('ytd-watch-flexy') as (Element & { data?: Unknown }) | null;
+  const initial = (window as unknown as { ytInitialData?: Unknown }).ytInitialData;
+  return [flexy?.data, initial].filter((source): source is Unknown => Boolean(source));
+}
 
+function parseChapters(data: Unknown): RelayChapter[] | null {
   const markersMap = get(
     get(
       get(get(get(data, 'playerOverlays'), 'playerOverlayRenderer'), 'decoratedPlayerBarRenderer'),
@@ -57,6 +58,23 @@ function readChapters(): RelayChapter[] | null {
   return parsed.length > 0 ? parsed : null;
 }
 
+function readChapters(): RelayChapter[] | null {
+  // Without a video id in the address bar there is nothing to validate a blob
+  // against, so relay nothing rather than trusting whichever video it describes.
+  const currentVideoId = new URLSearchParams(window.location.search).get('v');
+  if (currentVideoId === null) return null;
+
+  for (const data of chapterSources()) {
+    // Only parse a source that provably describes the video on screen. A source
+    // for a different video is skipped, not treated as "no chapters", so a stale
+    // blob can never mask a current one later in the list.
+    if (videoIdOf(data) !== currentVideoId) continue;
+    const parsed = parseChapters(data);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
 function postChapters(): void {
   window.postMessage(
     { source: SOURCE, type: 'chapters', chapters: readChapters() },
@@ -72,6 +90,7 @@ window.addEventListener('message', (event: MessageEvent) => {
   }
 });
 
-// YouTube reassigns ytInitialData on SPA navigation; refresh proactively too.
+// Refresh proactively on SPA navigation. The relay itself re-reads the sources
+// each time, so this picks up the new video as soon as its component data lands.
 document.addEventListener('yt-navigate-finish', postChapters);
 postChapters();

@@ -86,6 +86,26 @@ function XIcon() {
   );
 }
 
+function SearchIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      class="lucide lucide-search"
+    >
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+
 function BanIcon() {
   return (
     <svg
@@ -215,6 +235,7 @@ function QueuePanel({
   onAction,
 }: QueuePanelProps) {
   const [isEditingExclusions, setIsEditingExclusions] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [draftExcludedSeconds, setDraftExcludedSeconds] = useState<Set<number>>(
     () => new Set(excludedSeconds)
   );
@@ -224,7 +245,15 @@ function QueuePanel({
   const draftIncludedCount = allChapters.filter(
     (chapter) => !draftExcludedSeconds.has(chapter.startSeconds)
   ).length;
-  const visibleChapters = isEditingExclusions ? allChapters : queue;
+  const baseChapters = isEditingExclusions ? allChapters : queue;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const isFiltering = normalizedQuery.length > 0;
+  // Carry each chapter's index in the unfiltered list. Seek, reorder and the
+  // active-row highlight are all positional, so a filtered row must still act
+  // on where it really sits in the queue rather than on its filtered position.
+  const visibleRows = baseChapters
+    .map((chapter, index) => ({ chapter, index }))
+    .filter(({ chapter }) => !isFiltering || chapter.title.toLowerCase().includes(normalizedQuery));
   const openExclusionEditor = () => {
     setDraftExcludedSeconds(new Set(excludedSeconds));
     setIsEditingExclusions(true);
@@ -248,6 +277,9 @@ function QueuePanel({
       excludedSeconds: new Set(draftExcludedSeconds),
     });
     setIsEditingExclusions(false);
+    // The chapters just excluded are usually the ones being searched for, so
+    // keeping the term would drop the captain back into an empty queue view.
+    setSearchQuery('');
   };
 
   return (
@@ -257,22 +289,70 @@ function QueuePanel({
           {isEditingExclusions ? 'Edit Exclusions' : 'Shuffle Queue'}
         </span>
       </div>
+      <div id="chapshuffle-search">
+        <span class="chapshuffle-search-icon" aria-hidden="true">
+          <SearchIcon />
+        </span>
+        <input
+          id="chapshuffle-search-input"
+          type="text"
+          value={searchQuery}
+          placeholder="Search chapters"
+          aria-label="Search chapters"
+          spellcheck={false}
+          autocomplete="off"
+          onClick={(e: MouseEvent) => e.stopPropagation()}
+          onInput={(e: Event) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
+          // YouTube listens for bare keys on document (space toggles playback,
+          // digits seek). Keep every keystroke typed here inside the panel.
+          onKeyDown={(e: KeyboardEvent) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') setSearchQuery('');
+          }}
+          onKeyUp={(e: KeyboardEvent) => e.stopPropagation()}
+          onKeyPress={(e: KeyboardEvent) => e.stopPropagation()}
+        />
+        {isFiltering && (
+          <button
+            id="chapshuffle-search-clear"
+            title="Clear search"
+            aria-label="Clear search"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              setSearchQuery('');
+            }}
+          >
+            <XIcon />
+          </button>
+        )}
+      </div>
+      {isFiltering && (
+        <div id="chapshuffle-search-status" role="status">
+          {visibleRows.length} of {baseChapters.length} shown
+        </div>
+      )}
       <div id="chapshuffle-list">
-        {visibleChapters.map((chapter, i) => {
+        {isFiltering && visibleRows.length === 0 && (
+          <div id="chapshuffle-search-empty">No chapters match "{searchQuery.trim()}"</div>
+        )}
+        {visibleRows.map(({ chapter, index: i }) => {
           const isExcluded = isEditingExclusions
             ? draftExcludedSeconds.has(chapter.startSeconds)
             : excludedSeconds.has(chapter.startSeconds);
           const isPlayableRow = !isEditingExclusions;
+          // Reordering a filtered list would move a chapter past rows the
+          // captain cannot see, so dragging is off while a search is active.
+          const isDraggableRow = isPlayableRow && !isFiltering;
           const wouldExcludeLastIncluded =
             isEditingExclusions && !isExcluded && draftIncludedCount <= 1;
           return (
             <div
               key={chapter.startSeconds}
               data-index={String(i)}
-              draggable={isPlayableRow}
+              draggable={isDraggableRow}
               aria-pressed={isEditingExclusions ? isExcluded : undefined}
               aria-disabled={wouldExcludeLastIncluded ? true : undefined}
-              class={`chapshuffle-item${isPlayableRow && i === currentIndex ? ' chapshuffle-active' : ''}${isExcluded ? ' chapshuffle-excluded' : ''}${isEditingExclusions ? ' chapshuffle-exclusion-row' : ''}${wouldExcludeLastIncluded ? ' chapshuffle-exclusion-locked' : ''}`}
+              class={`chapshuffle-item${isPlayableRow && i === currentIndex ? ' chapshuffle-active' : ''}${isExcluded ? ' chapshuffle-excluded' : ''}${isEditingExclusions ? ' chapshuffle-exclusion-row' : ''}${wouldExcludeLastIncluded ? ' chapshuffle-exclusion-locked' : ''}${isPlayableRow && !isDraggableRow ? ' chapshuffle-nodrag' : ''}`}
               onClick={(e: MouseEvent) => {
                 e.stopPropagation();
                 if (isEditingExclusions) {
@@ -282,19 +362,19 @@ function QueuePanel({
                 }
               }}
               onDragStart={(e: DragEvent) => {
-                if (!isPlayableRow) return;
+                if (!isDraggableRow) return;
                 e.stopPropagation();
                 e.dataTransfer?.setData('text/plain', String(i));
                 if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
               }}
               onDragOver={(e: DragEvent) => {
-                if (!isPlayableRow) return;
+                if (!isDraggableRow) return;
                 e.preventDefault();
                 e.stopPropagation();
                 if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
               }}
               onDrop={(e: DragEvent) => {
-                if (!isPlayableRow) return;
+                if (!isDraggableRow) return;
                 e.preventDefault();
                 e.stopPropagation();
                 const fromIndex = Number(e.dataTransfer?.getData('text/plain'));
@@ -303,7 +383,11 @@ function QueuePanel({
               }}
             >
               {isPlayableRow ? (
-                <span class="chapshuffle-drag-handle" title="Drag to reorder" aria-hidden="true">
+                <span
+                  class="chapshuffle-drag-handle"
+                  title={isDraggableRow ? 'Drag to reorder' : 'Clear the search to reorder'}
+                  aria-hidden="true"
+                >
                   <GripIcon />
                 </span>
               ) : (

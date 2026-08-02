@@ -97,6 +97,68 @@ export const CHAPSHUFFLE_CSS = `
     flex: 1;
     text-align: center;
   }
+  #chapshuffle-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 6px 10px;
+    margin: 6px 8px 0;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid transparent;
+  }
+  #chapshuffle-search:focus-within {
+    border-color: rgba(255,255,255,0.28);
+    background: rgba(255,255,255,0.1);
+  }
+  .chapshuffle-search-icon {
+    display: flex;
+    opacity: 0.5;
+    flex: 0 0 auto;
+  }
+  #chapshuffle-search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    padding: 0;
+  }
+  #chapshuffle-search-input::placeholder {
+    color: rgba(255,255,255,0.4);
+  }
+  #chapshuffle-search-clear {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    padding: 2px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    opacity: 0.55;
+    cursor: pointer;
+  }
+  #chapshuffle-search-clear:hover { opacity: 1; background: rgba(255,255,255,0.12); }
+  #chapshuffle-search-status {
+    flex: 0 0 auto;
+    padding: 4px 14px 0;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    opacity: 0.5;
+  }
+  #chapshuffle-search-empty {
+    padding: 14px;
+    font-size: 12px;
+    text-align: center;
+    opacity: 0.55;
+  }
+  .chapshuffle-item.chapshuffle-nodrag { cursor: pointer; }
+  .chapshuffle-item.chapshuffle-nodrag .chapshuffle-drag-handle { opacity: 0.25; }
   #chapshuffle-list {
     flex: 1 1 auto;
     min-height: 0;

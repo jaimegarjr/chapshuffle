@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { SessionAction, SessionSnapshot } from '../playback/SessionController';
 
 const PANEL_ID = 'chapshuffle-queue';
@@ -235,7 +235,9 @@ function QueuePanel({
   onAction,
 }: QueuePanelProps) {
   const [isEditingExclusions, setIsEditingExclusions] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
   const [draftExcludedSeconds, setDraftExcludedSeconds] = useState<Set<number>>(
     () => new Set(excludedSeconds)
   );
@@ -254,6 +256,10 @@ function QueuePanel({
   const visibleRows = baseChapters
     .map((chapter, index) => ({ chapter, index }))
     .filter(({ chapter }) => !isFiltering || chapter.title.toLowerCase().includes(normalizedQuery));
+  const closeSearch = () => {
+    setIsSearchOpen(false);
+    setSearchQuery('');
+  };
   const openExclusionEditor = () => {
     setDraftExcludedSeconds(new Set(excludedSeconds));
     setIsEditingExclusions(true);
@@ -271,6 +277,11 @@ function QueuePanel({
       return next;
     });
   };
+  // The field is mounted only while search is open, so focus it on reveal
+  // rather than making the user click the box they just asked for.
+  useEffect(() => {
+    if (isSearchOpen) searchRef.current?.focus();
+  }, [isSearchOpen]);
   const applyDraftExclusions = () => {
     onAction({
       type: 'apply-exclusions',
@@ -278,59 +289,77 @@ function QueuePanel({
     });
     setIsEditingExclusions(false);
     // The chapters just excluded are usually the ones being searched for, so
-    // keeping the term would drop the captain back into an empty queue view.
-    setSearchQuery('');
+    // keeping the term would drop the user back into an empty queue view.
+    closeSearch();
   };
 
   return (
     <div id={PANEL_ID} data-mode={isEditingExclusions ? 'exclusions' : 'queue'}>
-      <div id="chapshuffle-queue-header">
-        <span id="chapshuffle-queue-title">
-          {isEditingExclusions ? 'Edit Exclusions' : 'Shuffle Queue'}
-        </span>
-      </div>
-      <div id="chapshuffle-search">
-        <span class="chapshuffle-search-icon" aria-hidden="true">
-          <SearchIcon />
-        </span>
-        <input
-          id="chapshuffle-search-input"
-          type="text"
-          value={searchQuery}
-          placeholder="Search chapters"
-          aria-label="Search chapters"
-          spellcheck={false}
-          autocomplete="off"
-          onClick={(e: MouseEvent) => e.stopPropagation()}
-          onInput={(e: Event) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
-          // YouTube listens for bare keys on document (space toggles playback,
-          // digits seek). Keep every keystroke typed here inside the panel.
-          onKeyDown={(e: KeyboardEvent) => {
-            e.stopPropagation();
-            if (e.key === 'Escape') setSearchQuery('');
-          }}
-          onKeyUp={(e: KeyboardEvent) => e.stopPropagation()}
-          onKeyPress={(e: KeyboardEvent) => e.stopPropagation()}
-        />
-        {isFiltering && (
-          <button
-            id="chapshuffle-search-clear"
-            title="Clear search"
-            aria-label="Clear search"
-            onClick={(e: MouseEvent) => {
-              e.stopPropagation();
-              setSearchQuery('');
-            }}
-          >
-            <XIcon />
-          </button>
+      <div id="chapshuffle-queue-header" data-searching={isSearchOpen ? 'true' : 'false'}>
+        {isSearchOpen ? (
+          <>
+            <span class="chapshuffle-search-icon" aria-hidden="true">
+              <SearchIcon />
+            </span>
+            <input
+              id="chapshuffle-search-input"
+              ref={searchRef}
+              type="text"
+              value={searchQuery}
+              placeholder="Search chapters"
+              aria-label="Search chapters"
+              spellcheck={false}
+              autocomplete="off"
+              onClick={(e: MouseEvent) => e.stopPropagation()}
+              onInput={(e: Event) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
+              // YouTube listens for bare keys on document (space toggles
+              // playback, digits seek). Keep every keystroke inside the panel.
+              onKeyDown={(e: KeyboardEvent) => {
+                e.stopPropagation();
+                if (e.key === 'Escape') closeSearch();
+              }}
+              onKeyUp={(e: KeyboardEvent) => e.stopPropagation()}
+              onKeyPress={(e: KeyboardEvent) => e.stopPropagation()}
+            />
+            {isFiltering && (
+              <span id="chapshuffle-search-status" role="status">
+                {visibleRows.length}/{baseChapters.length}
+              </span>
+            )}
+            <button
+              id="chapshuffle-search-close"
+              class="chapshuffle-nav-btn"
+              title="Close search"
+              aria-label="Close search"
+              onClick={(e: MouseEvent) => {
+                e.stopPropagation();
+                closeSearch();
+              }}
+            >
+              <XIcon />
+            </button>
+          </>
+        ) : (
+          <>
+            <span id="chapshuffle-queue-title">
+              {isEditingExclusions ? 'Edit Exclusions' : 'Shuffle Queue'}
+            </span>
+            <button
+              id="chapshuffle-search-open"
+              class="chapshuffle-nav-btn"
+              title="Search chapters"
+              aria-label="Search chapters"
+              aria-expanded={false}
+              onClick={(e: MouseEvent) => {
+                e.stopPropagation();
+                setIsSearchOpen(true);
+              }}
+            >
+              <SearchIcon />
+            </button>
+          </>
         )}
       </div>
-      {isFiltering && (
-        <div id="chapshuffle-search-status" role="status">
-          {visibleRows.length} of {baseChapters.length} shown
-        </div>
-      )}
       <div id="chapshuffle-list">
         {isFiltering && visibleRows.length === 0 && (
           <div id="chapshuffle-search-empty">No chapters match "{searchQuery.trim()}"</div>

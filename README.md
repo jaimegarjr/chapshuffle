@@ -2,6 +2,13 @@
 
 ![Chap Shuffle banner](shared/branding/images/small-promo-tile.png)
 
+<p align="center">
+  <a href="https://chromewebstore.google.com/detail/chap-shuffle/dabkcpempohenngjmnaakjaajidnepda"><img alt="Chrome — 111+" src="https://img.shields.io/badge/Chrome-111%2B-bdeaf2?style=for-the-badge&amp;logo=googlechrome&amp;logoColor=white"></a>
+  <a href="https://github.com/jaimegarjr/chapshuffle/releases/latest"><img alt="Latest GitHub release" src="https://img.shields.io/github/v/release/jaimegarjr/chapshuffle?style=for-the-badge&amp;color=fff2b3&amp;logo=github"></a>
+  <a href="Justfile#L28-L30"><img alt="Build — from source" src="https://img.shields.io/badge/build-from%20source-d8c2ff?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://ko-fi.com/jaimegarjr"><img alt="Donate on Ko-fi" src="https://img.shields.io/badge/Donate-ffcab8?style=for-the-badge&amp;logo=kofi&amp;logoColor=white&amp;labelColor=555555"></a>
+</p>
+
 Shuffle YouTube video chapters for a randomized viewing experience.
 
 Chap Shuffle adds chapter shuffle playback to YouTube videos. When a video has
